@@ -330,6 +330,7 @@ export class Enemies {
     d.dmgSinceCover += amount;
     d.lastKnown.copy(g.player.pos);
     d.alerted = true;
+    d.seeT = Math.min(d.seeT, 0.5); // being shot = knows where you are, keep pushing in
     if (d.state === 'patrol' || d.state === 'search') d.state = 'engage';
     if (amount >= 35 && d.telegraphT > 0) { d.telegraphT = 0; d.cooldown = 0.5; }
     g.effects.robotHit(hx, hy, hz, dir.x, dir.y, dir.z, d.eyeColor);
