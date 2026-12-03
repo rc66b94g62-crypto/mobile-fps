@@ -119,6 +119,42 @@ export class Pipeline {
           color = outM * RRTAndODTFit(inM * color);
           return clamp(color, 0.0, 1.0);
         }
+        // Khronos PBR Neutral and AgX (Filament/Blender) — same code as three.js r187
+        const mat3 LIN_SRGB_TO_REC2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));
+        const mat3 LIN_REC2020_TO_SRGB = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
+        vec3 agxContrast(vec3 x) { vec3 x2 = x * x; vec3 x4 = x2 * x2;
+          return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232; }
+        vec3 agx(vec3 color) {
+          const mat3 inset = mat3(vec3(0.856627153315983, 0.137318972929847, 0.11189821299995), vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903), vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));
+          const mat3 outset = mat3(vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+          color *= uExposure;
+          color = inset * (LIN_SRGB_TO_REC2020 * color);
+          color = clamp((log2(max(color, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
+          color = outset * agxContrast(color);
+          color = LIN_REC2020_TO_SRGB * pow(max(vec3(0.0), color), vec3(2.2));
+          return clamp(color, 0.0, 1.0);
+        }
+        vec3 neutral(vec3 color) {
+          color *= uExposure;
+          float x = min(color.r, min(color.g, color.b));
+          color -= x < 0.08 ? x - 6.25 * x * x : 0.04;
+          float peak = max(color.r, max(color.g, color.b));
+          if (peak < 0.76) return color;
+          float d = 0.24;
+          float newPeak = 1.0 - d * d / (peak + d - 0.76);
+          color *= newPeak / peak;
+          float g = 1.0 - 1.0 / (0.15 * (peak - newPeak) + 1.0);
+          return mix(color, vec3(newPeak), g);
+        }
+        vec3 tonemap(vec3 c) {
+        #if TONEMAP == 1
+          return agx(c);
+        #elif TONEMAP == 2
+          return neutral(c);
+        #else
+          return aces(c);
+        #endif
+        }
         vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime) * 43758.5453); }
         void main() {
@@ -138,7 +174,7 @@ export class Pipeline {
             col += b * uBloom;
           }
           col += uFlash;
-          col = aces(col);
+          col = tonemap(col);
           // grading: cool shadows, warm highlights
           float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
           col = mix(col, col * vec3(0.92, 0.98, 1.08), (1.0 - smoothstep(0.0, 0.45, l)) * 0.6);
@@ -156,8 +192,22 @@ export class Pipeline {
           gl_FragColor = vec4(col, 1.0);
         }`,
       depthTest: false, depthWrite: false, toneMapped: false,
+      defines: { TONEMAP: 0 },
     });
     this.fx = this.finalMat.uniforms;
+    this.tonemap = 'aces';
+  }
+
+  // 'aces' (default) | 'agx' | 'neutral'. exposureMul keeps mid-grey roughly comparable
+  // (three.js scales ACES input by 1/0.6, the other two are unscaled).
+  setTonemap(name, scene) {
+    const id = { aces: 0, agx: 1, neutral: 2 }[name] ?? 0;
+    this.tonemap = name;
+    this.exposureMul = id === 0 ? 1 : id === 1 ? 1.7 : 1.45;
+    this.finalMat.defines.TONEMAP = id;
+    this.finalMat.needsUpdate = true;
+    this.renderer.toneMapping = [THREE.ACESFilmicToneMapping, THREE.AgXToneMapping, THREE.NeutralToneMapping][id];
+    if (scene) scene.traverse((o) => { if (o.material) { const m = Array.isArray(o.material) ? o.material : [o.material]; m.forEach((mm) => { mm.needsUpdate = true; }); } });
   }
 
   setLevel(level, scene) {
@@ -223,7 +273,7 @@ export class Pipeline {
     r.info.reset();
     const L = LEVELS[this.level];
     if (!L.post || this.forceNoPost) {
-      r.toneMappingExposure = this.exposure;
+      r.toneMappingExposure = this.exposure * (this.exposureMul || 1);
       r.setRenderTarget(null);
       r.autoClear = true;
       r.render(scene, camera);
@@ -254,7 +304,7 @@ export class Pipeline {
     f.tBloomA.value = this.rtA.texture;
     f.tBloomB.value = this.rtC.texture;
     f.uUseBloom.value = L.bloom ? 1 : 0;
-    f.uExposure.value = this.exposure;
+    f.uExposure.value = this.exposure * (this.exposureMul || 1);
     f.uTime.value = time % 100;
     this._pass(this.finalMat, null);
   }

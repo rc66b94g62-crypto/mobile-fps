@@ -22,11 +22,14 @@ export const SKY = {
 
 export function buildArena(T) {
   const world = new CollisionWorld();
+  // texture tile size in metres: photographic materials use their real-world size
+  const uvs = Object.assign({ ground: 8, concrete: 6, container: 2.4, metal: 2, crate: 1.2 }, T.uvScale || {});
+  const photo = (k) => !!(T.slots && T.slots.has(k));
   const B = {
-    ground: new GeoBuilder(8, 0.5),
-    concrete: new GeoBuilder(6, 1.0),
-    container: new GeoBuilder(2.4, 1.25),
-    metal: new GeoBuilder(2, 1.0),
+    ground: new GeoBuilder(uvs.ground, 0.5),
+    concrete: new GeoBuilder(uvs.concrete, 1.0),
+    container: new GeoBuilder(uvs.container, 1.25),
+    metal: new GeoBuilder(uvs.metal, 1.0),
     crate: new GeoBuilder(1.2, 1.2),
     paint: new GeoBuilder(3, 0.5),
     glow: new GeoBuilder(1, 100),
@@ -298,6 +301,7 @@ export function buildArena(T) {
       const sx = alongX ? CL : CW, sz = alongX ? CW : CL;
       const y0 = s * CH;
       const color = C(s === 1 && col2 ? col2 : col);
+      if (photo('container')) { const l = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722; color.lerp(new THREE.Color(l, l, l), 0.3); } // weathered paint
       solid('container', x, y0, z, x + sx, y0 + CH, z + sz, color, { cover: s === 0 });
       // corner posts & rails (darker steel)
       const dk = C(0x4a4c50);
@@ -454,11 +458,14 @@ export function buildArena(T) {
     return mesh;
   };
   const meshes = {};
-  meshes.ground = makeStatic(B.ground, { map: T.groundMap, normalMap: T.groundNormal, roughnessMap: T.groundOrm, metalnessMap: T.groundOrm, roughness: 1, metalness: 1, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.9 });
-  meshes.concrete = makeStatic(B.concrete, { map: T.concreteMap, normalMap: T.concreteNormal, roughnessMap: T.concreteOrm, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
-  meshes.container = makeStatic(B.container, { map: T.containerMap, normalMap: T.containerNormal, roughnessMap: T.containerOrm, metalnessMap: T.containerOrm, roughness: 1, metalness: 1, envMapIntensity: 0.8 });
-  meshes.metal = makeStatic(B.metal, { map: T.metalMap, normalMap: T.metalNormal, roughnessMap: T.metalOrm, metalnessMap: T.metalOrm, roughness: 1, metalness: 1, envMapIntensity: 1.0 });
-  meshes.crate = makeStatic(B.crate, { map: T.crateMap, normalMap: T.crateNormal, roughnessMap: T.crateOrm, metalnessMap: T.crateOrm, roughness: 1, metalness: 1, envMapIntensity: 0.7 });
+  // photographic sets carry texture AO in the ARM map's red channel
+  const pbr = (k, p) => (photo(k) ? Object.assign(p, { aoMap: T[k + 'Orm'], aoMapIntensity: 1 }) : p);
+  meshes.ground = makeStatic(B.ground, pbr('ground', { map: T.groundMap, normalMap: T.groundNormal, roughnessMap: T.groundOrm, metalnessMap: T.groundOrm, roughness: 1, metalness: 1, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.9 }));
+  meshes.concrete = makeStatic(B.concrete, pbr('concrete', { map: T.concreteMap, normalMap: T.concreteNormal, roughnessMap: T.concreteOrm, roughness: 1, metalness: 0, envMapIntensity: 0.5 }));
+  meshes.container = makeStatic(B.container, pbr('container', { map: T.containerMap, normalMap: T.containerNormal, roughnessMap: T.containerOrm, metalnessMap: T.containerOrm, roughness: 1, metalness: 1, envMapIntensity: 0.8 }));
+  // painted structural steel: mostly paint (dielectric) with worn bare-metal patches
+  meshes.metal = makeStatic(B.metal, pbr('metal', { map: T.metalMap, normalMap: T.metalNormal, roughnessMap: T.metalOrm, metalnessMap: T.metalOrm, roughness: 1, metalness: photo('metal') ? 0.35 : 1, envMapIntensity: 1.0 }));
+  meshes.crate = makeStatic(B.crate, pbr('crate', { map: T.crateMap, normalMap: T.crateNormal, roughnessMap: T.crateOrm, metalnessMap: T.crateOrm, roughness: 1, metalness: 1, envMapIntensity: 0.7 }));
   meshes.paint = makeStatic(B.paint, { map: T.paint, transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, { ao: 1 });
   meshes.paint.renderOrder = 1;
   const bakeMs = performance.now() - bakeT0;
@@ -512,7 +519,7 @@ export function buildArena(T) {
   group.add(blinkMesh);
 
   // ---------- sky dome ----------
-  const sky = makeSky();
+  const sky = makeSky(T.sky, T.skyInfo);
   group.add(sky);
 
   // ---------- navigation + cover + spawns ----------
@@ -547,7 +554,50 @@ export function buildArena(T) {
 }
 
 // ---------------------------------------------------------------------------
-function makeSky() {
+// Photographic dusk sky (equirect, upper hemisphere + a strip below the horizon).
+// SKY_PHOTO.scale sets the exposure of the HDRI relative to the scene lights.
+export const SKY_PHOTO = { scale: 0.06 };
+function makePhotoSky(tex, info) {
+  // rotate so the brightest part of the horizon sits where the old glow was
+  const glowU = Math.atan2(SKY.glowDir.z, SKY.glowDir.x) / (Math.PI * 2) + 0.5;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      tSky: { value: tex }, uScale: { value: info.range * SKY_PHOTO.scale }, uRot: { value: info.glow_u - glowU },
+      uBelow: { value: (info.below_deg * Math.PI) / 180 },
+    },
+    vertexShader: /* glsl */`
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = p.xyww;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform sampler2D tSky; uniform float uScale, uRot, uBelow;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float u = atan(d.z, d.x) * 0.15915494 + 0.5 + uRot;
+        float el = asin(clamp(d.y, -1.0, 1.0));
+        float v = clamp((1.5707963 - el) / (1.5707963 + uBelow), 0.0, 1.0);
+        vec3 col = texture2D(tSky, vec2(u, 1.0 - v)).rgb * uScale;
+        col *= mix(1.0, 0.5, smoothstep(0.0, -0.2, d.y));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, fog: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 24), mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  // fog takes the colour of the sky just above the horizon
+  mesh.userData.fog = new THREE.Color(info.horizon_rgb[0], info.horizon_rgb[1], info.horizon_rgb[2]).multiplyScalar(SKY_PHOTO.scale * 0.85);
+  return mesh;
+}
+
+function makeSky(tex, info) {
+  if (tex && info) return makePhotoSky(tex, info);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTop: { value: SKY.top }, uMid: { value: SKY.mid }, uHorizon: { value: SKY.horizon },

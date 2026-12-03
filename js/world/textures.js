@@ -95,7 +95,7 @@ function tex(data, srgb, size = S) {
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-export function generateTextures(onProgress) {
+export function generateTextures(onProgress, skip = new Set()) {
   const r = new Rng(1337);
   const big = fbm(r, 4, 5);
   const mid = fbm(r, 16, 4);
@@ -104,7 +104,7 @@ export function generateTextures(onProgress) {
   const step = (n) => onProgress && onProgress(n);
 
   // ---------------- GROUND: cast concrete slab, tile = 8m ----------------
-  {
+  if (!skip.has('ground')) {
     const cracks = new Float32Array(S * S);
     for (let i = 0; i < 7; i++) drawCrack(cracks, r, r.range(0, S), r.range(0, S), r.range(40, 160), r.range(0, 6.28), 1);
     const col = new Uint8Array(S * S * 4), orm = new Uint8Array(S * S * 4);
@@ -141,7 +141,7 @@ export function generateTextures(onProgress) {
   step(0.2);
 
   // ---------------- CONCRETE WALL: formwork panels, tile = 6m ----------------
-  {
+  if (!skip.has('concrete')) {
     const col = new Uint8Array(S * S * 4), orm = new Uint8Array(S * S * 4);
     const h = new Float32Array(S * S);
     const pw = S / 2, ph = S / 4; // 3m x 1.5m panels
@@ -175,7 +175,7 @@ export function generateTextures(onProgress) {
   step(0.4);
 
   // ---------------- CONTAINER: corrugated painted steel, tile = 2.4m ----------------
-  {
+  if (!skip.has('container')) {
     const col = new Uint8Array(S * S * 4), orm = new Uint8Array(S * S * 4);
     const h = new Float32Array(S * S);
     const period = S / 8;
@@ -205,7 +205,7 @@ export function generateTextures(onProgress) {
   step(0.6);
 
   // ---------------- METAL: dark steel plates with rivets, tile = 2m ----------------
-  {
+  if (!skip.has('metal')) {
     const col = new Uint8Array(S * S * 4), orm = new Uint8Array(S * S * 4);
     const h = new Float32Array(S * S);
     const scr = new Float32Array(S * S);
@@ -234,7 +234,7 @@ export function generateTextures(onProgress) {
   step(0.75);
 
   // ---------------- CRATE: framed panel, one face = whole texture ----------------
-  {
+  if (!skip.has('crate')) {
     const col = new Uint8Array(S * S * 4), orm = new Uint8Array(S * S * 4);
     const h = new Float32Array(S * S);
     for (let y = 0; y < S; y++) {

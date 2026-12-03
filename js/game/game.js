@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Pipeline, PRESET_LEVEL, LEVELS } from '../render/pipeline.js';
 import { generateTextures } from '../world/textures.js';
+import { loadAssets } from '../world/assets.js';
 import { SUN_DIR } from '../world/arena.js';
 import { buildScene } from './scene.js';
 import { PLAYER, WEAPONS, ENEMY_TYPES, SCORE } from '../config.js';
@@ -52,11 +53,19 @@ export class Game {
 
   async init(progress) {
     this.pipeline = new Pipeline(this.canvas);
-    progress(0.08, 'TEXTURES');
+    progress(0.05, 'TEXTURES');
     await nextFrame();
-    this.textures = generateTextures((p) => progress(0.08 + p * 0.4, 'TEXTURES'));
+    // photographic CC0 materials + HDRI sky (falls back to procedural textures; ?look=classic forces the old look)
+    const classic = new URLSearchParams(location.search).get('look') === 'classic';
+    const photo = classic ? null : await loadAssets(this.pipeline.renderer, (p) => progress(0.05 + p * 0.3, 'TEXTURES'));
+    this.look = photo ? 'photo' : 'classic';
+    const proc = generateTextures((p) => progress(0.35 + p * 0.13, 'TEXTURES'), photo ? photo.slots : new Set());
+    this.textures = photo ? Object.assign(proc, photo) : proc;
     progress(0.52, 'ARENA');
     await nextFrame();
+    const qs = new URLSearchParams(location.search);
+    // Khronos PBR Neutral keeps the calibrated material colours (compared with ACES / AgX on the same views)
+    this.pipeline.setTonemap(qs.get('tm') || (qs.get('look') === 'classic' ? 'aces' : 'neutral'));
     const built = buildScene(this.pipeline.renderer, this.textures);
     Object.assign(this, built);
     this.world = this.arena.world;
@@ -125,7 +134,8 @@ export class Game {
     const L = this.pipeline.levelInfo;
     this.effects.setLights(L.post || level >= 1);
     // additive light shafts read brighter without the HDR pass (encoded per-fragment)
-    this.arena.coneMat.uniforms.uStrength.value = L.post ? 0.55 : 0.3;
+    // (the photographic look has a brighter sky and fog, so the shafts need less)
+    this.arena.coneMat.uniforms.uStrength.value = (L.post ? 0.55 : 0.3) * (this.look === 'photo' ? 0.45 : 1);
     for (const d of this.enemies.list) d.body.castShadow = L.shadows;
     this.resize();
     if (prev >= 0 && prev !== level && this.camera) {

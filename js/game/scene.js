@@ -5,10 +5,12 @@ import { buildArena, SUN_DIR, SKY } from '../world/arena.js';
 export function buildScene(renderer, textures) {
   const scene = new THREE.Scene();
   scene.background = null;
-  scene.fog = new THREE.FogExp2(SKY.horizon.clone().multiplyScalar(0.62), 0.0155);
-
   const arena = buildArena(textures);
   scene.add(arena.group);
+  // photographic sky: lighter, colour-matched haze (visibility ~ 1/density metres)
+  scene.fog = arena.sky.userData.fog
+    ? new THREE.FogExp2(arena.sky.userData.fog.clone().multiplyScalar(0.8), 0.0105)
+    : new THREE.FogExp2(SKY.horizon.clone().multiplyScalar(0.62), 0.0155);
 
   const hemi = new THREE.HemisphereLight(0x6a7cb0, 0x2c2420, 0.85);
   scene.add(hemi);

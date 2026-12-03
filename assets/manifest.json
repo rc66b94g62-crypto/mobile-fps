@@ -1,0 +1,113 @@
+{
+ "license": "CC0 1.0 (Poly Haven)",
+ "materials": {
+  "ground": {
+   "id": "asphalt_02",
+   "name": "Asphalt 02",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "size_m": 3.0,
+   "albedo_mean_linear": 0.11,
+   "albedo_before": 0.11,
+   "arm_mean": [
+    0.721,
+    0.77,
+    0.014
+   ],
+   "note": "aged asphalt 0.10-0.18",
+   "url": "https://polyhaven.com/a/asphalt_02"
+  },
+  "concrete": {
+   "id": "concrete_wall_008",
+   "name": "Concrete Wall 008",
+   "authors": [
+    "Dario Barresi",
+    "Charlotte Baglioni"
+   ],
+   "size_m": 2.71,
+   "albedo_mean_linear": 0.26,
+   "albedo_before": 0.238,
+   "arm_mean": [
+    0.969,
+    0.737,
+    0.003
+   ],
+   "note": "aged concrete 0.20-0.30 (tinted per wall)",
+   "url": "https://polyhaven.com/a/concrete_wall_008"
+  },
+  "container": {
+   "id": "container_side",
+   "name": "Container Side",
+   "authors": [
+    "Dimitrios Savva"
+   ],
+   "size_m": 1.94,
+   "albedo_mean_linear": 0.55,
+   "albedo_before": 0.207,
+   "arm_mean": [
+    0.823,
+    0.665,
+    0.002
+   ],
+   "note": "neutral detail; paint colour from vertex colour",
+   "url": "https://polyhaven.com/a/container_side"
+  },
+  "metal": {
+   "id": "metal_plate_02",
+   "name": "Metal Plate 02",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "size_m": 2.0,
+   "albedo_mean_linear": 0.45,
+   "albedo_before": 0.071,
+   "arm_mean": [
+    0.958,
+    0.659,
+    0.911
+   ],
+   "note": "neutral detail; paint colour from vertex colour",
+   "url": "https://polyhaven.com/a/metal_plate_02"
+  },
+  "crate": {
+   "id": "wood_planks_grey",
+   "name": "Wood Planks Grey",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "size_m": 1.5,
+   "albedo_mean_linear": 0.5,
+   "albedo_before": 0.061,
+   "arm_mean": [
+    0.979,
+    0.843,
+    0.006
+   ],
+   "note": "neutral detail; paint colour from vertex colour",
+   "url": "https://polyhaven.com/a/wood_planks_grey"
+  }
+ },
+ "sky": {
+  "id": "qwantani_dusk_2_puresky",
+  "name": "Qwantani Dusk 2 (Pure Sky)",
+  "authors": [
+   "Greg Zaal",
+   "Jarod Guest"
+  ],
+  "file": "sky/dusk.jpg",
+  "range": 8.0,
+  "below_deg": 12.0,
+  "width": 4096,
+  "rows": 1161,
+  "horizon_rgb": [
+   1.1662,
+   0.7477,
+   0.8878
+  ],
+  "zenith_lum": 0.5918,
+  "glow_u": 0.626,
+  "clipped_fraction": 0.002139297121734137,
+  "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky"
+ }
+}
