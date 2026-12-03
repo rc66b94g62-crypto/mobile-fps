@@ -126,8 +126,27 @@
           </div>
         </div>
         <label class="row"><span>上下反転</span><input id="setInvert" type="checkbox"></label>
-        <label class="row"><span>FPS表示</span><input id="setFps" type="checkbox"></label>
+        <div class="row"><span>計測</span>
+          <div class="dbg-ctl"><label><input id="setFps" type="checkbox">表示</label><button id="btnBench" class="mini">性能テスト（約35秒）</button></div>
+        </div>
         <button id="btnSettingsBack" class="btn primary">戻る</button>
+      </div>
+    </section>
+
+    <section id="scrBenchRun" class="screen">
+      <div class="bench-run"><b>性能テスト中</b> <span id="benchProg">0/0</span><div id="benchStep"></div></div>
+    </section>
+
+    <section id="scrBench" class="screen">
+      <div class="panel wide bench-panel">
+        <h2>性能テスト結果</h2>
+        <div id="benchMeta" class="bench-meta"></div>
+        <div class="bench-scroll">
+          <table id="benchTable"><thead><tr><th>設定</th><th>fps</th><th>CPU+GPU<br>ms</th><th>描画命令<br>ms</th></tr></thead><tbody></tbody></table>
+          <ul id="benchVerdict"></ul>
+          <p class="bench-note">fpsは画面のリフレッシュレート（多くは60）で頭打ちになるため、余力の比較には「CPU+GPU ms」（1フレームの処理を待ち切った時間）を見てください。</p>
+        </div>
+        <div class="bench-btns"><button id="btnBenchCopy" class="btn">結果をコピー</button><button id="btnBenchClose" class="btn primary">閉じる</button></div>
       </div>
     </section>
 

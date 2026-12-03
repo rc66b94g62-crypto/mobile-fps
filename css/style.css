@@ -131,7 +131,9 @@ body.desktop #ammoBox { right: calc(28px + var(--sa-r)); bottom: calc(22px + var
 #scope .scope-v { position: absolute; left: 50%; top: 50%; height: 92vmin; width: 1px; transform: translate(-50%,-50%); background: rgba(0,0,0,.85); }
 #scope .scope-h::after { content: ""; position: absolute; left: 50%; top: -2px; width: 5px; height: 5px; margin-left: -2.5px; background: #ff3b2f; border-radius: 50%; box-shadow: 0 0 6px #ff3b2f; }
 
-#fps { position: absolute; left: calc(14px + var(--sa-l)); top: calc(46px + var(--sa-t)); font: 11px/1.2 ui-monospace, Menlo, monospace; color: #9f9; background: rgba(0,0,0,.4); padding: 2px 6px; white-space: pre; }
+#fps { position: absolute; left: calc(14px + var(--sa-l)); top: calc(46px + var(--sa-t)); max-width: calc(100vw - 230px - var(--sa-l) - var(--sa-r));
+  font: 10px/1.25 ui-monospace, Menlo, monospace; color: #b8ffb0; background: rgba(0,0,0,.55); padding: 3px 6px; white-space: pre-wrap; z-index: 30; pointer-events: none; }
+#fps.hidden { display: none; }
 
 /* ---------------- TOUCH ---------------- */
 #touch { position: absolute; inset: 0; z-index: 12; touch-action: none; }
@@ -166,7 +168,7 @@ body.desktop #ammoBox { right: calc(28px + var(--sa-r)); bottom: calc(22px + var
 .screen { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: auto;
   padding: calc(12px + var(--sa-t)) calc(16px + var(--sa-r)) calc(12px + var(--sa-b)) calc(16px + var(--sa-l)); }
 .screen.active { display: flex; }
-#scrPause, #scrSettings, #scrOver, #scrError { background: rgba(4,6,12,.62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+#scrPause, #scrSettings, #scrOver, #scrError, #scrBench { background: rgba(4,6,12,.62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 #scrLoading { background: radial-gradient(ellipse at 50% 70%, #1a1f33, #05070c 70%); }
 
 .loader { width: min(320px, 70vw); text-align: center; }
@@ -210,6 +212,28 @@ input[type=range] { width: 100%; accent-color: var(--amber); height: 28px; }
 .seg button { flex: 1; min-height: 36px; font: 700 13px var(--font); color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15); cursor: pointer; }
 .seg button.on { background: rgba(255,181,71,.85); color: #1a1004; border-color: transparent; }
 
+.dbg-ctl { grid-column: 2 / 4; display: flex; align-items: center; gap: 12px; }
+.dbg-ctl label { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.dbg-ctl input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--amber); }
+.mini { flex: 1; min-height: 34px; font: 700 13px var(--font); color: var(--ink); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); cursor: pointer; }
+.mini:disabled { opacity: .4; }
+.bench-run { position: absolute; top: calc(10px + var(--sa-t)); left: 50%; transform: translateX(-50%); padding: 6px 14px; background: rgba(0,0,0,.6);
+  font-size: 13px; text-align: center; white-space: nowrap; }
+.bench-run b { color: var(--amber); }
+#benchStep { font-size: 11px; color: var(--ink-dim); margin-top: 2px; }
+#scrBenchRun { background: none; pointer-events: auto; }
+.bench-panel { width: min(640px, 96vw) !important; }
+.bench-meta { font-size: 11px; color: var(--ink-dim); line-height: 1.4; word-break: break-all; }
+.bench-scroll { overflow-y: auto; min-height: 0; flex: 1; }
+#benchTable { width: 100%; border-collapse: collapse; font-size: 12px; }
+#benchTable th { font-size: 10px; color: var(--ink-dim); font-weight: 600; text-align: right; padding: 2px 6px; }
+#benchTable th:first-child, #benchTable td:first-child { text-align: left; }
+#benchTable td { padding: 3px 6px; text-align: right; border-top: 1px solid rgba(255,255,255,.08); font-variant-numeric: tabular-nums; }
+#benchTable tr.base td { color: var(--amber-hot); }
+#benchVerdict { margin: 8px 0 4px; padding-left: 18px; font-size: 12px; line-height: 1.45; }
+.bench-note { font-size: 10px; color: var(--ink-dim); margin: 4px 0; }
+.bench-btns { display: flex; gap: 8px; }
+.bench-btns .btn { min-width: 0; flex: 1; }
 .over-title { font-size: 28px !important; color: #ff6a55 !important; text-shadow: 0 0 18px rgba(255,70,50,.5); }
 .new-best { font-weight: 800; letter-spacing: .3em; color: var(--amber-hot); animation: pulse .8s ease-in-out infinite alternate; }
 @keyframes pulse { from { opacity: .6; } to { opacity: 1; } }

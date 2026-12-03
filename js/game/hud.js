@@ -187,10 +187,5 @@ export class Hud {
       if (f.t <= 0) { f.el.remove(); this.feed.splice(i, 1); }
     }
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) e.banner.classList.remove('show'); }
-    // ---- fps ----
-    if (g.showFps) {
-      const pi = g.pipeline;
-      this._set('fpsT', e.fps, 'text', `${g.fps.toFixed(0)} fps  ${g.frameMs.toFixed(1)}ms\n${pi.levelInfo.name}  dpr ${pi.pixelRatio.toFixed(2)}  dc ${pi.renderer.info.render.calls}`);
-    }
   }
 }

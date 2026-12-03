@@ -365,6 +365,103 @@ const SCENARIOS = {
   },
 
   // three fingers at once: stick (move) + right-side look + fire button (dragged to look too)
+  // one-tap performance test from the settings screen (prints the result table)
+  async bench({ page, shot, tap }) {
+    await page.waitForTimeout(800);
+    await tap('#btnSettings');
+    await page.waitForTimeout(300);
+    await shot('bench-0-settings');
+    await tap('#btnBench');
+    await page.waitForTimeout(2500);
+    await shot('bench-1-running');
+    await page.waitForFunction(() => !!window.__benchResult, null, { timeout: 400000 });
+    await page.waitForTimeout(300);
+    await shot('bench-2-result');
+    const r = await page.evaluate(() => window.__benchResult);
+    console.log(JSON.stringify(r, null, 1));
+    fs.writeFileSync(path.join(OUT, 'bench.json'), JSON.stringify(r, null, 1));
+  },
+
+  // fixed viewpoints used by the benchmark, at a given config (?q=... irrelevant): same-position screenshots
+  async views({ page, shot }) {
+    await page.waitForTimeout(800);
+    const cfg = args.cfg || 'med';
+    await page.evaluate(() => { document.getElementById('screens').style.display = 'none'; });
+    for (let v = 0; v < 3; v++) {
+      await page.evaluate(([c, i]) => window.__game.benchPose(c, i), [cfg, v]);
+      await page.waitForTimeout(700);
+      const info = await page.evaluate(() => { const r = window.__game.pipeline.renderer.info.render; return { calls: r.calls, tris: r.triangles }; });
+      console.log('view', v, cfg, JSON.stringify(info));
+      await shot(`view-${cfg}-${v}`);
+    }
+    await page.evaluate(() => window.__game.benchPose(null));
+  },
+
+  // which parts of the scene shading cost the most (sync CPU+GPU ms per toggle, medium config)
+  async shading({ page }) {
+    await page.waitForTimeout(800);
+    if (args.only) await page.evaluate((o) => { window.__only = o.split(','); }, args.only);
+    const out = await page.evaluate(async () => {
+      const g = window.__game, gl = g.pipeline.renderer.getContext(), px = new Uint8Array(4);
+      const raf = () => new Promise((r) => requestAnimationFrame(r));
+      const arenaStd = Object.values(g.arena.meshes).map((m) => m.material);
+      const saved = arenaStd.map((m) => ({ m, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, map: m.map }));
+      const set = (fn) => { fn(); for (const m of arenaStd) m.needsUpdate = true; };
+      const toggles = [
+        ['基準(中)', () => {}, () => {}],
+        ['点光源2灯を外す', () => { g.effects.muzzleLight.visible = false; g.effects.boomLight.visible = false; }, () => { g.effects.setLights(true); }],
+        ['半球光を外す', () => { g.hemi.visible = false; }, () => { g.hemi.visible = true; }],
+        ['平行光(月)を外す', () => { g.key.visible = false; }, () => { g.key.visible = true; }],
+        ['環境マップを外す', () => { g._env = g.scene.environment; g.scene.environment = null; }, () => { g.scene.environment = g._env; }],
+        ['法線マップを外す', () => set(() => arenaStd.forEach((m) => { m.normalMap = null; })), () => set(() => saved.forEach((s) => { s.m.normalMap = s.normalMap; }))],
+        ['粗さ/金属マップを外す', () => set(() => arenaStd.forEach((m) => { m.roughnessMap = null; m.metalnessMap = null; })), () => set(() => saved.forEach((s) => { s.m.roughnessMap = s.roughnessMap; s.m.metalnessMap = s.metalnessMap; }))],
+        ['異方性フィルタ4→1', () => { for (const s of saved) for (const t of [s.map, s.normalMap, s.roughnessMap]) if (t) { t.anisotropy = 1; t.needsUpdate = true; } }, () => { for (const s of saved) for (const t of [s.map, s.normalMap, s.roughnessMap]) if (t) { t.anisotropy = 4; t.needsUpdate = true; } }],
+        ['ORMを1回の読込に(擬似)', () => set(() => arenaStd.forEach((m) => { m.metalnessMap = null; })), () => set(() => saved.forEach((s) => { s.m.metalnessMap = s.metalnessMap; }))],
+        ['霧を外す', () => { g._fog = g.scene.fog; g.scene.fog = null; arenaStd.forEach((m) => { m.needsUpdate = true; }); }, () => { g.scene.fog = g._fog; arenaStd.forEach((m) => { m.needsUpdate = true; }); }],
+        ['空ドームを隠す', () => { g.arena.sky.visible = false; }, () => { g.arena.sky.visible = true; }],
+        ['塗装デカールを隠す', () => { g.arena.meshes.paint.visible = false; }, () => { g.arena.meshes.paint.visible = true; }],
+        ['光の筋を隠す', () => { g.arena.coneMesh.visible = false; }, () => { g.arena.coneMesh.visible = true; }],
+      ];
+      const res = {};
+      const only = window.__only;
+      if (only) for (let i = toggles.length - 1; i >= 1; i--) if (!only.includes(toggles[i][0])) toggles.splice(i, 1);
+      for (let v = 0; v < 3; v++) {
+        g.benchPose('med', v);
+        for (const [name, on, off] of toggles) {
+          on();
+          for (let i = 0; i < 3; i++) { g.bench._render(g.bench.posed); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); await raf(); }
+          const t = [];
+          for (let i = 0; i < 12; i++) {
+            const t0 = performance.now();
+            g.bench._render(g.bench.posed); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            t.push(performance.now() - t0);
+            await raf();
+          }
+          t.sort((a, b) => a - b);
+          (res[name] = res[name] || []).push(+t[6].toFixed(1));
+          off();
+        }
+      }
+      g.benchPose(null);
+      return res;
+    });
+    const base = out['基準(中)'].reduce((a, b) => a + b, 0) / 3;
+    for (const [k, v] of Object.entries(out)) {
+      const avg = v.reduce((a, b) => a + b, 0) / v.length;
+      console.log(`${k.padEnd(14, '　')} ${avg.toFixed(1)}ms  差 ${(avg - base).toFixed(1)}ms (${(((avg - base) / base) * 100).toFixed(0)}%)  視点別 ${v.join(' / ')}`);
+    }
+  },
+
+  // live overlay during play (?debug=1)
+  async overlay({ page, shot, state, tap }) {
+    await page.waitForTimeout(800);
+    await tap('#btnPlay');
+    await page.waitForTimeout(6000);
+    await shot('overlay-play');
+    console.log(await page.evaluate(() => document.getElementById('fps').textContent));
+    console.log(JSON.stringify((await state()).render));
+  },
+
   async multitouch({ page, shot, state, adv, fdown, fmove, fup, tap, center }) {
     await adv(100);
     await tap('#btnPlay');

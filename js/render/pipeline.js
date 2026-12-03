@@ -33,6 +33,8 @@ export class Pipeline {
     this.level = -1;
     this.width = 1; this.height = 1; this.pixelRatio = 1;
     this.maxPixels = 2.6e6;
+    this.dprScale = 1;       // benchmark / dynamic-resolution multiplier
+    this.forceNoPost = false; // benchmark: render straight to the screen
 
     this.fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.fsGeo = new THREE.PlaneGeometry(2, 2);
@@ -186,7 +188,7 @@ export class Pipeline {
   compile(scene, camera) {
     const r = this.renderer;
     const prev = r.getRenderTarget();
-    r.setRenderTarget(LEVELS[this.level].post ? this.rtScene : null);
+    r.setRenderTarget(LEVELS[this.level].post && !this.forceNoPost ? this.rtScene : null);
     r.compile(scene, camera);
     r.setRenderTarget(prev);
   }
@@ -196,6 +198,7 @@ export class Pipeline {
     const L = LEVELS[Math.max(0, this.level)];
     let dpr = Math.min(window.devicePixelRatio || 1, L.dpr);
     if (w * h * dpr * dpr > this.maxPixels) dpr = Math.sqrt(this.maxPixels / (w * h));
+    dpr *= this.dprScale;
     this.pixelRatio = dpr;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
@@ -219,7 +222,7 @@ export class Pipeline {
     const r = this.renderer;
     r.info.reset();
     const L = LEVELS[this.level];
-    if (!L.post) {
+    if (!L.post || this.forceNoPost) {
       r.toneMappingExposure = this.exposure;
       r.setRenderTarget(null);
       r.autoClear = true;

@@ -2,6 +2,7 @@
 // layer visibility, fullscreen/orientation hints, game loop and test hooks.
 import { Game } from './game/game.js';
 import { Input } from './core/input.js';
+import { benchText } from './game/debug.js';
 
 const $ = (id) => document.getElementById(id);
 const loadFill = $('loadFill'), loadText = $('loadText');
@@ -126,7 +127,14 @@ async function boot() {
     inv.checked = !!S.invert; fps.checked = !!S.showFps;
     document.querySelectorAll('#setQuality button').forEach((b) => b.classList.toggle('on', b.dataset.q === S.quality));
   }
-  const openSettings = (from) => { settingsReturn = from; syncSettingsUI(); showScreen('scrSettings'); };
+  const openSettings = (from) => {
+    settingsReturn = from; syncSettingsUI();
+    // the benchmark replaces the scene contents, so it only runs from the title screen
+    const bb = $('btnBench');
+    bb.disabled = from !== 'scrTitle';
+    bb.textContent = from === 'scrTitle' ? '性能テスト（約35秒）' : '性能テスト（タイトルで実行）';
+    showScreen('scrSettings');
+  };
   click('btnSettings', () => openSettings('scrTitle'));
   click('btnPauseSettings', () => openSettings('scrPause'));
   click('btnSettingsBack', () => showScreen(settingsReturn));
@@ -143,6 +151,46 @@ async function boot() {
     syncSettingsUI();
   }));
 
+  // ---- performance test ----
+  let lastBench = null;
+  function runBench() {
+    showScreen('scrBenchRun');
+    game.runBenchmark((i, n, label, view) => {
+      $('benchProg').textContent = `${i}/${n}`;
+      $('benchStep').textContent = `${label} ・ ${view}`;
+    }, (res) => {
+      lastBench = res;
+      $('benchMeta').textContent = `${res.date} ／ GPU: ${res.gpu} ／ ${res.device} ／ 中画質の解像度 ${res.res.med}`;
+      const tb = $('benchTable').querySelector('tbody');
+      tb.textContent = '';
+      for (const r of res.rows) {
+        const tr = document.createElement('tr');
+        if (r.id === 'med') tr.className = 'base';
+        for (const v of [r.label, r.fps.toFixed(1), r.sync.toFixed(2), r.sub.toFixed(2)]) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+        tb.appendChild(tr);
+      }
+      const ul = $('benchVerdict');
+      ul.textContent = '';
+      for (const v of res.verdict) { const li = document.createElement('li'); li.textContent = v; ul.appendChild(li); }
+      showScreen('scrBench');
+    });
+  }
+  click('btnBench', runBench);
+  click('btnBenchClose', () => showScreen('scrTitle'));
+  click('btnBenchCopy', () => {
+    if (!lastBench) return;
+    const text = benchText(lastBench);
+    const done = () => { $('btnBenchCopy').textContent = 'コピーしました'; setTimeout(() => { $('btnBenchCopy').textContent = '結果をコピー'; }, 1500); };
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+      ta.remove();
+    };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+  });
+
   // ---- orientation: pause when a phone turns to portrait mid-game ----
   window.addEventListener('resize', () => {
     game.resize();
@@ -155,6 +203,11 @@ async function boot() {
   showScreen('scrTitle');
   const loop = (now) => { requestAnimationFrame(loop); game.frame(now); };
   requestAnimationFrame(loop);
+
+  // URL switches for measurement: ?debug=1 shows the overlay, ?bench=1 runs the test at once
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('debug') === '1') { S.showFps = true; game.saveSettings(); }
+  if (qs.get('bench') === '1') runBench();
 
   window.render_game_to_text = () => JSON.stringify(Object.assign(game.textState(), { screen: current, touchUI: !touchLayer.classList.contains('hidden') }));
   window.advanceTime = (ms) => { game.advanceTime(ms); return window.render_game_to_text(); };

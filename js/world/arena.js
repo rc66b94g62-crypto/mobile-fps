@@ -543,7 +543,7 @@ export function buildArena(T) {
     vertices: Object.values(meshes).reduce((a, m) => a + m.geometry.attributes.position.count, 0),
     boxes: world.boxes.length, lamps: lamps.length, navNodes: nav.nodes.length, covers: covers.length,
   };
-  return { group, world, lamps, nav, covers, spawns, update, meshes, sky, coneMat, stats };
+  return { group, world, lamps, nav, covers, spawns, update, meshes, sky, coneMat, coneMesh, stats };
 }
 
 // ---------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import { Weapons } from './weapons.js';
 import { Enemies } from './enemies.js';
 import { Waves } from './waves.js';
 import { Hud } from './hud.js';
+import { PerfStats, Benchmark } from './debug.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const NAMES = { scout: 'スカウト', trooper: 'トルーパー', heavy: 'ヘビー' };
@@ -73,6 +74,7 @@ export class Game {
     this.enemies = new Enemies(this);
     this.waves = new Waves(this);
     this.hud = new Hud(this);
+    this.perf = new PerfStats(this);
     this.showFps = this.settings.showFps;
     progress(0.88, 'SHADERS');
     await nextFrame();
@@ -189,6 +191,7 @@ export class Game {
 
   // ---------------------------------------------------------------- run flow
   startRun() {
+    this.perf.resetSession();
     this.enemies.clear();
     this.effects.clear();
     this.player.reset(START.x, START.z, START.yaw);
@@ -429,18 +432,43 @@ export class Game {
   }
 
   frame(now) {
-    const t0 = performance.now();
-    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    const interval = this.last ? now - this.last : 0;
     this.last = now;
+    if (this.bench) { this.bench.step(now); return; }
+    const t0 = performance.now();
+    const dt = Math.min(0.1, Math.max(0, interval / 1000));
     if (!this.manualClock) {
       if (this.state !== 'paused') this.update(dt);
       this._autoQuality(dt);
     }
+    const t1 = performance.now();
     this.render();
-    this.frameMs += (performance.now() - t0 - this.frameMs) * 0.1;
+    const t2 = performance.now();
+    this.frameMs += (t2 - t0 - this.frameMs) * 0.1;
     this.fpsAcc += dt; this.fpsFrames++;
     if (this.fpsAcc >= 0.5) { this.fps = this.fpsFrames / this.fpsAcc; this.fpsAcc = 0; this.fpsFrames = 0; }
-    if (this.showFps && this.state !== 'playing') this.hud.update(0);
+    this.perf.record(interval, t1 - t0, t2 - t1);
+    this.perf.tick(dt);
+  }
+
+  // fixed, repeatable performance test (see debug.js); onDone receives the result
+  runBenchmark(onProgress, onDone) {
+    if (this.bench) return;
+    this.bench = new Benchmark(this, onProgress, (res) => {
+      this.bench = null;
+      this.last = 0;
+      window.__benchResult = res;
+      onDone(res);
+    });
+    this.bench.start();
+  }
+
+  // test hook: freeze a benchmark viewpoint/config (call benchPose(null) to release)
+  benchPose(configId, view = 0) {
+    if (configId === null) { if (this.bench) this.bench.end(); return; }
+    if (!this.bench) this.runBenchmark(() => {}, () => {});
+    this.bench.pose(configId, view);
+    this.bench._render(this.bench.posed);
   }
 
   advanceTime(ms) {
@@ -466,7 +494,7 @@ export class Game {
       aimOnEnemy: !!this.aimTarget,
       enemies: this.enemies.textState(),
       camera: { x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), fov: +this.camera.fov.toFixed(1) },
-      render: { level: this.pipeline.levelInfo.name, calls: this.pipeline.renderer.info.render.calls, tris: this.pipeline.renderer.info.render.triangles, dpr: +this.pipeline.pixelRatio.toFixed(2), fps: +this.fps.toFixed(1) },
+      render: { level: this.pipeline.levelInfo.name, calls: this.pipeline.renderer.info.render.calls, tris: this.pipeline.renderer.info.render.triangles, dpr: +this.pipeline.pixelRatio.toFixed(2), fps: +this.fps.toFixed(1), res: `${this.pipeline.pw}x${this.pipeline.ph}`, programs: this.pipeline.renderer.info.programs.length },
     };
   }
 }
