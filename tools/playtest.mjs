@@ -119,12 +119,15 @@ const SCENARIOS = {
     await tap('#btnPlay');
     let s = await adv(400);
     console.log('after play:', s.state, 'screen', s.screen, 'touchUI', s.touchUI);
+    await page.waitForTimeout(300);
+    console.log('audio:', JSON.stringify(await page.evaluate(() => { const a = window.__game.audio; return { state: a.ctx && a.ctx.state, ready: a.ready, sounds: Object.keys(a.buffers).length, amb: !!a.ambSrc }; })));
     await shot('play-01-start');
     // walk forward with the stick while turning with a second finger
     await fdown(1, 150, 290);
     await fmove(1, 150, 235);
-    await fdown(2, 560, 200);
-    for (let i = 0; i < 10; i++) { await fmove(2, 560 + i * 6, 200 + i * 1.5); await adv(50); }
+    const lx = Math.round(ctx.VW * 0.6), ly = Math.round(ctx.VH * 0.42);
+    await fdown(2, lx, ly);
+    for (let i = 0; i < 10; i++) { await fmove(2, lx + i * 6, ly + i * 1.5); await adv(50); }
     s = await adv(300);
     console.log('moved to', JSON.stringify(s.player));
     await shot('play-02-move-look');
