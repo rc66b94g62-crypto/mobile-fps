@@ -452,6 +452,82 @@ const SCENARIOS = {
     }
   },
 
+  // lighting only: white, rough, non-metal arena (shows the lightmap / vertex light itself)
+  async lightonly({ page, shot }) {
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      document.getElementById('screens').style.display = 'none';
+      for (const m of Object.values(window.__game.arena.meshes)) {
+        const t = m.material;
+        t.map = null; t.normalMap = null; t.roughnessMap = null; t.metalnessMap = null; t.aoMap = null;
+        t.vertexColors = false; t.metalness = 0; t.roughness = 1; t.envMapIntensity = 0; t.color.setRGB(0.5, 0.5, 0.5);
+        t.needsUpdate = true;
+      }
+    });
+    for (let v = 0; v < 3; v++) {
+      await page.evaluate((i) => window.__game.benchPose('med', i), v);
+      await page.waitForTimeout(300);
+      await shot(`view-med-${v}`);
+    }
+    await page.evaluate(() => window.__game.benchPose(null));
+  },
+
+  // what is under given screen points in a bench view (--view n --pts "x,y;x,y" in NDC)
+  async probe({ page }) {
+    await page.waitForTimeout(500);
+    const out = await page.evaluate(async ([view, pts]) => {
+      const g = window.__game; g.benchPose('med', view); g.camera.updateMatrixWorld(true);
+      const THREE = await import('three');
+      const rc = new THREE.Raycaster(), res = [];
+      const meshes = Object.entries(g.arena.meshes);
+      for (const [x, y] of pts) {
+        rc.setFromCamera(new THREE.Vector2(x, y), g.camera);
+        const hits = rc.intersectObjects(meshes.map((m) => m[1]), false);
+        if (!hits.length) { res.push(null); continue; }
+        const h = hits[0], name = meshes.find((m) => m[1] === h.object)[0];
+        const uv1 = h.object.geometry.attributes.uv1;
+        const f = h.face, uv = [0, 0];
+        if (uv1) for (const [i, w] of [[f.a, h.barycoord.x], [f.b, h.barycoord.y], [f.c, h.barycoord.z]]) { uv[0] += uv1.getX(i) * w; uv[1] += uv1.getY(i) * w; }
+        res.push({ name, p: h.point.toArray().map((v) => +v.toFixed(2)), n: f.normal.toArray().map((v) => +v.toFixed(2)), uv1: uv.map((v) => +v.toFixed(4)), tri: h.faceIndex });
+      }
+      g.benchPose(null);
+      return res;
+    }, [+(args.view || 0), String(args.pts).split(';').map((s) => s.split(',').map(Number))]);
+    for (const r of out) console.log(JSON.stringify(r));
+  },
+
+  // dump the static arena for tools/bake-lightmap.py (--dump path.json)
+  async lmexport({ page }) {
+    await page.waitForTimeout(500);
+    const data = await page.evaluate(() => {
+      const g = window.__game, A = g.arena;
+      const b64 = (arr) => {
+        const u8 = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+        let s = '';
+        for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+        return btoa(s);
+      };
+      const geo = (mesh) => {
+        const G = mesh.geometry, a = G.attributes, out = {};
+        for (const k of ['position', 'normal', 'color', 'uv1', 'baked', 'sunVis']) if (a[k]) out[k] = b64(new Float32Array(a[k].array));
+        out.index = b64(new Uint32Array(G.index.array));
+        out.count = a.position.count;
+        const m = mesh.material;
+        out.mat = { metalness: m.metalness, hasMetalMap: !!m.metalnessMap, color: m.color ? m.color.toArray() : null };
+        return out;
+      };
+      const meshes = {};
+      for (const [k, m] of Object.entries(A.meshes)) meshes[k] = geo(m);
+      return {
+        layout: { ...A.lmLayout }, lightmapped: A.lightmapped, meshes,
+        glow: geo(A.glowMesh), far: geo(A.farMesh), lamps: A.lamps,
+      };
+    });
+    console.log('layout', JSON.stringify(data.layout), 'lightmapped(now)', data.lightmapped);
+    fs.writeFileSync(args.dump || path.join(OUT, 'lmscene.json'), JSON.stringify(data));
+    console.log('wrote', args.dump || path.join(OUT, 'lmscene.json'));
+  },
+
   // live overlay during play (?debug=1)
   async overlay({ page, shot, state, tap }) {
     await page.waitForTimeout(800);

@@ -4,10 +4,11 @@
 // a dusk sky stored as an sRGB JPEG (value = linear / range).
 // Returns null when anything fails, so the game falls back to procedural textures.
 import * as THREE from 'three';
+import { lightmapTexture } from './lightmap.js';
 
 const BASE = new URL('../../assets/', import.meta.url);
 
-export async function loadAssets(renderer, onProgress) {
+export async function loadAssets(renderer, onProgress, opts = {}) {
   let manifest;
   try {
     const r = await fetch(new URL('manifest.json', BASE));
@@ -51,6 +52,12 @@ export async function loadAssets(renderer, onProgress) {
       T.sky = t;
     });
     T.skyInfo = manifest.sky;
+  }
+  // baked lighting for the static arena (tools/bake-lightmap.py); used only when
+  // its hash matches the geometry the game builds (checked in arena.js)
+  if (manifest.lightmap && opts.lightmap !== false) {
+    add(manifest.lightmap.file, (t) => { T.lightmap = lightmapTexture(t); });
+    T.lightmapInfo = manifest.lightmap;
   }
   try {
     await Promise.all(jobs);

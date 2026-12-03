@@ -31,6 +31,13 @@ function deviceLine() {
   return `${os} / ${br} / 画面 ${innerWidth}x${innerHeight} dpr${(devicePixelRatio || 1).toFixed(2)}`;
 }
 
+// which static lighting is active (the baked lightmap is skipped if its hash does not match)
+function lightName(g) {
+  if (g.look !== 'photo') return '頂点(クラシック)';
+  if (g.arena.lightmapped) return 'ライトマップ';
+  return g.textures.lightmap ? '頂点(ライトマップ不一致)' : '頂点';
+}
+
 // rough GPU memory estimate (bytes) of textures referenced by materials + render targets
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'envMap', 'lightMap', 'bumpMap'];
 function texBytes(t) {
@@ -130,7 +137,7 @@ export class PerfStats {
       `CPU 更新${s.up.toFixed(2)}ms 描画命令${s.rd.toFixed(2)}ms\n` +
       `画質 ${L.name} ${p.pw}x${p.ph} (dpr${p.pixelRatio.toFixed(2)}) ${post}${L.shadows ? ' 影' : ''}${L.msaa ? ' MSAA' + L.msaa : ''}\n` +
       `DC ${info.render.calls} 三角形 ${(info.render.triangles / 1000).toFixed(1)}k シェーダ ${info.programs ? info.programs.length : '?'} tex ${info.memory.textures} geo ${info.memory.geometries}\n` +
-      `メモリ推定 tex ${(this.mem.tex / MB).toFixed(1)}MB RT ${(this.mem.rt / MB).toFixed(1)}MB\n` +
+      `メモリ推定 tex ${(this.mem.tex / MB).toFixed(1)}MB RT ${(this.mem.rt / MB).toFixed(1)}MB 照明 ${lightName(g)}\n` +
       `プレイ ${mm}:${String(ss).padStart(2, '0')} 1分平均 ${this.minutes.join(' ')}${this.minutes.length ? ' ' : ''}[${cur}]\n` +
       `GPU ${this.gpu}`;
   }
@@ -141,7 +148,7 @@ export class PerfStats {
 const VIEWS = [
   { name: '南→中央', x: 0, y: 1.65, z: 22, yaw: 0, pitch: 0.02 },
   { name: '北西→光', x: -21, y: 1.65, z: -19, yaw: -2.35, pitch: 0.06 },
-  { name: '東→中央', x: 25, y: 1.65, z: -6, yaw: 1.87, pitch: 0.03 },
+  { name: '東→中央', x: 23.1, y: 1.65, z: -6, yaw: 1.87, pitch: 0.03 }, // (was x 25: inside a container)
 ];
 // drones placed in front of each view (local offsets: forward, right, height)
 const DRONES = [['scout', 9, -2.5, 3.2], ['trooper', 13, 2.5, 3.6], ['heavy', 18, -0.5, 4.2], ['scout', 7, 3.5, 2.6]];
@@ -291,7 +298,7 @@ export class Benchmark {
     const result = {
       version: 1,
       date: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      gpu: gpuName(p.renderer), device: deviceLine(),
+      gpu: gpuName(p.renderer), device: deviceLine(), light: lightName(g),
       seconds: +((performance.now() - this.t0) / 1000).toFixed(1),
       res: { med: resText(g, 3) },
       rows, verdict: verdict(rows),
@@ -339,7 +346,7 @@ export function benchText(r) {
     `IRONYARD 性能テスト v${r.version}  ${r.date}`,
     `GPU: ${r.gpu}`,
     `端末: ${r.device}`,
-    `中画質の描画解像度: ${r.res.med}  所要 ${r.seconds}s`,
+    `中画質の描画解像度: ${r.res.med}  所要 ${r.seconds}s${r.light ? `  照明: ${r.light}` : ''}`,
     '設定 | fps | 描画命令CPU ms | CPU+GPU同期 ms | 視点別(fps/ms)',
   ];
   for (const x of r.rows) {

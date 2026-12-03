@@ -27,11 +27,15 @@ CC0（パブリックドメイン相当）のため、商用利用可・クレ�
 |---|---|---|
 | テクスチャ（`?look=classic` 時と取得失敗時の代替、ペイント・弾痕デカール） | 型付き配列＋ノイズ関数で起動時に生成 | `js/world/textures.js` |
 | アリーナ・小物・銃・腕・ドローン | Three.js のプリミティブを結合したジオメトリ（頂点カラー） | `js/world/arena.js`, `js/game/viewmodel.js`, `js/game/enemies.js` |
-| 照明 | 頂点ごとのライトベイク（ランプ光＋AO＋日照） | `js/world/bake.js` |
+| 照明（通常） | Blender（Cycles）で焼いたライトマップ画像 `assets/lightmap/arena.jpg`。空は上記 Poly Haven の HDRI、光源・形状はこのゲームのもの。UV配置は `js/world/lightmap.js`、焼き込みは `tools/bake-lightmap.py` | `assets/lightmap/` |
+| 照明（`?lm=0`・`?look=classic`・形状が変わった時の代替） | 頂点ごとのライトベイク（ランプ光＋AO＋日照） | `js/world/bake.js` |
 | 光の筋・マズルフラッシュ・パーティクル（`?look=classic` 時は空も） | GLSL シェーダー | 各ファイル |
 | 効果音・環境音 | JavaScript の DSP（ノイズ・フィルタ・エンベロープ）で AudioBuffer を合成 | `js/core/audio.js` |
 | アプリアイコン | Canvas 2D で描画（`node tools/make-icons.mjs`） | `icons/` |
 | フォント | OS 標準フォント（Hiragino / Noto Sans JP / Segoe UI など）を CSS で指定。Webフォントの読み込みなし | `css/style.css` |
+
+### 制作ツール
+- Blender 5.3（GPL）を Python モジュール（PyPI の `bpy`）として作業環境でのみ使用し、ライトマップを焼き込み。Blender で作った画像は制作者のもので、GPL はかからない（https://www.blender.org/about/license/ ）。ゲームには Blender のコードは含まれない。
 
 ### トーンマッピング
 - Khronos PBR Neutral / AgX の GLSL は three.js r187（MIT）の実装を写したもの（`js/render/pipeline.js`）

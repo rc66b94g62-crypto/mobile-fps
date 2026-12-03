@@ -56,8 +56,10 @@ export class Game {
     progress(0.05, 'TEXTURES');
     await nextFrame();
     // photographic CC0 materials + HDRI sky (falls back to procedural textures; ?look=classic forces the old look)
-    const classic = new URLSearchParams(location.search).get('look') === 'classic';
-    const photo = classic ? null : await loadAssets(this.pipeline.renderer, (p) => progress(0.05 + p * 0.3, 'TEXTURES'));
+    const q0 = new URLSearchParams(location.search);
+    const classic = q0.get('look') === 'classic';
+    // ?lm=0 keeps the per-vertex lighting (for before/after comparisons)
+    const photo = classic ? null : await loadAssets(this.pipeline.renderer, (p) => progress(0.05 + p * 0.3, 'TEXTURES'), { lightmap: q0.get('lm') !== '0' });
     this.look = photo ? 'photo' : 'classic';
     const proc = generateTextures((p) => progress(0.35 + p * 0.13, 'TEXTURES'), photo ? photo.slots : new Set());
     this.textures = photo ? Object.assign(proc, photo) : proc;
@@ -504,7 +506,7 @@ export class Game {
       aimOnEnemy: !!this.aimTarget,
       enemies: this.enemies.textState(),
       camera: { x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), fov: +this.camera.fov.toFixed(1) },
-      render: { level: this.pipeline.levelInfo.name, calls: this.pipeline.renderer.info.render.calls, tris: this.pipeline.renderer.info.render.triangles, dpr: +this.pipeline.pixelRatio.toFixed(2), fps: +this.fps.toFixed(1), res: `${this.pipeline.pw}x${this.pipeline.ph}`, programs: this.pipeline.renderer.info.programs.length },
+      render: { level: this.pipeline.levelInfo.name, calls: this.pipeline.renderer.info.render.calls, tris: this.pipeline.renderer.info.render.triangles, dpr: +this.pipeline.pixelRatio.toFixed(2), fps: +this.fps.toFixed(1), res: `${this.pipeline.pw}x${this.pipeline.ph}`, programs: this.pipeline.renderer.info.programs.length, light: this.arena.lightmapped ? 'lightmap' : 'vertex' },
     };
   }
 }

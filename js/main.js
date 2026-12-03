@@ -160,7 +160,7 @@ async function boot() {
       $('benchStep').textContent = `${label} ・ ${view}`;
     }, (res) => {
       lastBench = res;
-      $('benchMeta').textContent = `${res.date} ／ GPU: ${res.gpu} ／ ${res.device} ／ 中画質の解像度 ${res.res.med}`;
+      $('benchMeta').textContent = `${res.date} ／ GPU: ${res.gpu} ／ ${res.device} ／ 中画質の解像度 ${res.res.med}${res.light ? ` ／ 照明 ${res.light}` : ''}`;
       const tb = $('benchTable').querySelector('tbody');
       tb.textContent = '';
       for (const r of res.rows) {

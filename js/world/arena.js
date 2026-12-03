@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GeoBuilder } from './builder.js';
 import { CollisionWorld } from './collision.js';
 import { bakeGeometry, useBaked } from './bake.js';
+import { layoutLightmap, useLightmap } from './lightmap.js';
 
 const C = (hex) => new THREE.Color(hex);
 const HDR = (r, g, b) => ({ r, g, b });
@@ -26,12 +27,12 @@ export function buildArena(T) {
   const uvs = Object.assign({ ground: 8, concrete: 6, container: 2.4, metal: 2, crate: 1.2 }, T.uvScale || {});
   const photo = (k) => !!(T.slots && T.slots.has(k));
   const B = {
-    ground: new GeoBuilder(uvs.ground, 0.5),
-    concrete: new GeoBuilder(uvs.concrete, 1.0),
-    container: new GeoBuilder(uvs.container, 1.25),
-    metal: new GeoBuilder(uvs.metal, 1.0),
-    crate: new GeoBuilder(1.2, 1.2),
-    paint: new GeoBuilder(3, 0.5),
+    ground: new GeoBuilder(uvs.ground, 0.5, true),
+    concrete: new GeoBuilder(uvs.concrete, 1.0, true),
+    container: new GeoBuilder(uvs.container, 1.25, true),
+    metal: new GeoBuilder(uvs.metal, 1.0, true),
+    crate: new GeoBuilder(1.2, 1.2, true),
+    paint: new GeoBuilder(3, 0.5, true),
     glow: new GeoBuilder(1, 100),
     far: new GeoBuilder(10, 100),
   };
@@ -447,10 +448,21 @@ export function buildArena(T) {
   const group = new THREE.Group();
   group.name = 'arena';
   const bakeT0 = performance.now();
+  // lightmap atlas (UV2) for every static surface; the baked image is used only if
+  // it was made from exactly this geometry, otherwise the per-vertex bake is used
+  const lmLayout = layoutLightmap([B.ground, B.concrete, B.container, B.metal, B.crate, B.paint]);
+  const lmInfo = T.lightmapInfo;
+  const lmOK = !!(T.lightmap && lmInfo && lmInfo.hash === lmLayout.hash);
+  if (T.lightmap && !lmOK) console.info('[lightmap] geometry changed since the bake (hash', lmInfo && lmInfo.hash, '!=', lmLayout.hash, ') - using the vertex bake');
   const makeStatic = (builder, params, opts = {}) => {
     const geo = builder.build();
-    bakeGeometry(geo, world, lamps, SUN_DIR, opts);
-    const mat = useBaked(new THREE.MeshStandardMaterial({ vertexColors: true, ...params }));
+    let mat;
+    if (lmOK) {
+      mat = useLightmap(new THREE.MeshStandardMaterial({ vertexColors: true, ...params }), T.lightmap, lmInfo.scale, lmInfo.specRef);
+    } else {
+      bakeGeometry(geo, world, lamps, SUN_DIR, opts);
+      mat = useBaked(new THREE.MeshStandardMaterial({ vertexColors: true, ...params }));
+    }
     const mesh = new THREE.Mesh(geo, mat);
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = true;
@@ -550,7 +562,7 @@ export function buildArena(T) {
     vertices: Object.values(meshes).reduce((a, m) => a + m.geometry.attributes.position.count, 0),
     boxes: world.boxes.length, lamps: lamps.length, navNodes: nav.nodes.length, covers: covers.length,
   };
-  return { group, world, lamps, nav, covers, spawns, update, meshes, sky, coneMat, coneMesh, stats };
+  return { group, world, lamps, nav, covers, spawns, update, meshes, sky, coneMat, coneMesh, stats, lmLayout, lightmapped: lmOK, glowMesh: glow, farMesh: far };
 }
 
 // ---------------------------------------------------------------------------
