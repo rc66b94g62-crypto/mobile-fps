@@ -82,4 +82,4 @@ node tools/playtest.mjs --scenario lmexport --dump /tmp/lm/scene.json
 pip install bpy        # Blender を Python モジュールとして（作業環境のみ）
 python -I tools/bake-lightmap.py --scene /tmp/lm/scene.json --hdr <qwantani_dusk_2_puresky_4k.hdr> --out assets --samples 512 --lamp-gain 0.8
 ```
-4コアCPUで約25分。HDRI は `tools/fetch-assets.py --raw` のキャッシュにあります。
+4コアCPUで約13分。HDRI は `tools/fetch-assets.py --raw` のキャッシュにあります。

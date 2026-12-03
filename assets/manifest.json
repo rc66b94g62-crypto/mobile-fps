@@ -109,5 +109,22 @@
   "glow_u": 0.626,
   "clipped_fraction": 0.002139297121734137,
   "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky"
+ },
+ "lightmap": {
+  "file": "lightmap/arena.jpg",
+  "hash": "aae60ae6",
+  "width": 2048,
+  "height": 2048,
+  "texels_per_m": 14,
+  "scale": 0.5,
+  "specRef": 0.0677,
+  "samples": 512,
+  "bake_seconds": 774,
+  "lamp_ref": 0.4,
+  "lamp_gain": 0.8,
+  "sky_gain": 1.0,
+  "moon": 1.0,
+  "bytes": 646381,
+  "engine": "Blender 5.3.0 Cycles"
  }
 }
