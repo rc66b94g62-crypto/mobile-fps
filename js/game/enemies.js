@@ -94,7 +94,9 @@ const thrMat = new THREE.ShaderMaterial({
   uniforms: { uColor: { value: new THREE.Color(0.22, 0.5, 1.15) } },
   vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vV = mv.xyz; vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*mv; }`,
   fragmentShader: /* glsl */`uniform vec3 uColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-    void main(){ float e = abs(dot(normalize(vN), normalize(-vV))); float a = pow(vUv.y, 2.2) * (0.2 + e * e); gl_FragColor = vec4(uColor * a * 1.4, 1.0); }`,
+    void main(){ float e = abs(dot(normalize(vN), normalize(-vV))); float a = pow(vUv.y, 2.2) * (0.2 + e * e); gl_FragColor = vec4(uColor * a * 1.4, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment> }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
 });
 const thrGeo = new THREE.CylinderGeometry(1, 0.15, 1, 12, 1, true).translate(0, -0.5, 0);

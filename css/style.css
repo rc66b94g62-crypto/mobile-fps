@@ -111,7 +111,7 @@ html, body {
 #banner.show { opacity: 1; transform: none; }
 .banner-main { font-size: clamp(26px, 6vw, 44px); font-weight: 800; letter-spacing: .28em; color: #fff;
   text-shadow: 0 0 18px rgba(255,170,60,.6), 0 2px 0 rgba(0,0,0,.4); }
-.banner-sub { font-size: 14px; letter-spacing: .2em; color: var(--amber); margin-top: 4px; }
+.banner-sub { font-size: 14px; letter-spacing: .2em; color: var(--amber); margin-top: 4px; text-shadow: 0 1px 6px rgba(0,0,0,.9), 0 0 2px #000; }
 
 #ammoBox { position: absolute; right: calc(178px + var(--sa-r)); bottom: calc(20px + var(--sa-b)); text-align: right; }
 #weaponName { font-size: 11px; letter-spacing: .25em; color: var(--ink-dim); }
@@ -229,6 +229,17 @@ input[type=range] { width: 100%; accent-color: var(--amber); height: 28px; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
 body.force-portrait #rotate { display: flex; }
 
+@media (max-height: 440px) {
+  .panel { padding: 12px 22px 14px; gap: 5px; }
+  .panel h2 { font-size: 16px; margin-bottom: 2px; }
+  .row { min-height: 32px; font-size: 13px; }
+  .seg button { min-height: 30px; }
+  .panel .btn { min-height: 42px; padding: 6px 20px; }
+  .panel .btn.primary { min-height: 44px; }
+  .stats b { font-size: 18px; }
+  .stats { grid-template-columns: repeat(5, 1fr); gap: 4px 8px; }
+  .over-title { font-size: 22px !important; }
+}
 @media (max-height: 360px) {
   .logo { font-size: 40px; }
   .tagline { margin-bottom: 10px; }

@@ -65,12 +65,16 @@ class GpuParticles {
           float a = smoothstep(1.0, 0.0, d);
           a *= a;
           gl_FragColor = vec4(vCol * a * vA, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
         }` : /* glsl */`
         varying vec3 vCol; varying vec2 vUv; varying float vA;
         void main() {
           float d = length(vUv);
           float a = smoothstep(1.0, 0.2, d) * vA;
           gl_FragColor = vec4(vCol, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
         }`,
       transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,

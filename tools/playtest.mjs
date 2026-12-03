@@ -62,12 +62,12 @@ async function main() {
   const touch = async (type, points) => {
     await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id, radiusX: 4, radiusY: 4, force: 1 })) });
   };
-  // finger bookkeeping for CDP multi-touch (each event must list every active point)
+  // finger bookkeeping for CDP multi-touch. Chrome tracks points by id (same as
+  // Puppeteer's Touchscreen): touchStart/touchMove/touchEnd carry only the finger that changed.
   const fingers = new Map();
-  const pts = () => [...fingers.entries()].map(([id, p]) => ({ id, x: p.x, y: p.y }));
-  const fdown = async (id, x, y) => { fingers.set(id, { x, y }); await touch('touchStart', pts()); };
-  const fmove = async (id, x, y) => { fingers.set(id, { x, y }); await touch('touchMove', pts()); };
-  const fup = async (id) => { fingers.delete(id); await touch('touchEnd', pts()); };
+  const fdown = async (id, x, y) => { fingers.set(id, { x, y }); await touch('touchStart', [{ id, x, y }]); };
+  const fmove = async (id, x, y) => { fingers.set(id, { x, y }); await touch('touchMove', [{ id, x, y }]); };
+  const fup = async (id) => { const p = fingers.get(id); fingers.delete(id); await touch('touchEnd', [{ id, x: p.x, y: p.y }]); };
   const center = async (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
   const tap = async (sel, id = 50) => { const c = await center(sel); await fdown(id, c.x, c.y); await page.waitForTimeout(30); await fup(id); await page.waitForTimeout(30); };
   const ctx = { page, shot, state, adv, touch, cdp, VW, VH, args, fdown, fmove, fup, tap, center };
@@ -268,6 +268,136 @@ const SCENARIOS = {
     await shot('drones-explosion');
     await adv(600);
     await shot('drones-after');
+  },
+
+  // menus: title, settings (persisted), portrait warning when run with a portrait viewport
+  async ui({ page, shot, state, adv }) {
+    await adv(300);
+    await shot('ui-title');
+    await page.click('#btnSettings');
+    await adv(100);
+    await page.fill('#setSens', '1.6');
+    await page.dispatchEvent('#setSens', 'input');
+    await page.click('#setQuality button[data-q="low"]');
+    await adv(100);
+    await shot('ui-settings');
+    let s = await state();
+    console.log('quality after low:', s.render.level);
+    await page.click('#btnSettingsBack');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => typeof window.render_game_to_text === 'function', null, { timeout: 120000 });
+    const saved = await page.evaluate(() => JSON.stringify(window.__game.settings));
+    console.log('settings after reload:', saved);
+    s = await state();
+    console.log('level after reload:', s.render.level);
+    // restore defaults for other runs
+    await page.evaluate(() => { localStorage.clear(); });
+  },
+
+  // desktop: keyboard movement + weapon hotkeys (pointer lock can't be granted headless)
+  async desktop({ page, shot, state, adv }) {
+    await adv(200);
+    await shot('desk-title');
+    await page.click('#btnPlay');
+    await adv(200);
+    await page.keyboard.down('KeyW');
+    for (let i = 0; i < 8; i++) await adv(100);
+    await page.keyboard.down('KeyA');
+    await adv(400);
+    await page.keyboard.up('KeyA');
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('Space');
+    await adv(150);
+    let s = await state();
+    console.log('after WASD+jump', JSON.stringify(s.player), 'touchUI', s.touchUI);
+    await page.keyboard.press('Digit3');
+    await adv(400);
+    s = await state();
+    console.log('weapon after 3:', s.weapon.id);
+    await page.keyboard.press('KeyQ');
+    await adv(400);
+    s = await state();
+    console.log('weapon after Q:', s.weapon.id);
+    await shot('desk-play');
+    await page.keyboard.press('Escape');
+    await adv(100);
+    s = await state();
+    console.log('after Esc:', s.state, s.screen);
+  },
+
+  // CPU cost of the simulation (update) and of issuing the frame (render) during a busy wave
+  async perf({ page, adv, tap }) {
+    await adv(100);
+    await tap('#btnPlay');
+    await adv(200);
+    const r = await page.evaluate(() => {
+      const g = window.__game, p = g.player;
+      // busy scene: wave 6 composition all at once
+      g.waves.timer = 0.01; g.waves.update(0.02);
+      g.waves.wave = 6; const mods = { hpMul: 1, accMul: 1, dmgMul: 0.2, reactMul: 1 };
+      const types = ['trooper', 'trooper', 'trooper', 'scout', 'scout', 'heavy', 'heavy'];
+      types.forEach((t, i) => g.enemies.spawn(t, -20 + i * 6, -10 + (i % 2) * 6, mods));
+      const up = [], rn = [], spikes = [];
+      const prog0 = g.pipeline.renderer.info.programs.length;
+      for (let f = 0; f < 600; f++) {
+        const pc = g.pipeline.renderer.info.programs.length;
+        p.hp = 100;
+        g.input.fire = f % 40 < 20;
+        const t0 = performance.now(); g.update(1 / 60); const t1 = performance.now(); g.render(); const t2 = performance.now();
+        up.push(t1 - t0); rn.push(t2 - t1);
+        if (t2 - t0 > 12) spikes.push({ f, up: +(t1 - t0).toFixed(1), rn: +(t2 - t1).toFixed(1), newPrograms: g.pipeline.renderer.info.programs.length - pc, names: g.pipeline.renderer.info.programs.slice(pc).map((np) => {
+          const a = np.cacheKey.split(',');
+          let best = null, bd = 1e9;
+          for (const op of g.pipeline.renderer.info.programs.slice(0, pc)) { if (op.type !== np.type) continue; const b = op.cacheKey.split(','); let d = 0; for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) d++; if (d < bd) { bd = d; best = b; } }
+          const diff = []; if (best) for (let i = 0; i < Math.max(a.length, best.length); i++) if (a[i] !== best[i]) diff.push(i + ':' + best[i] + '->' + a[i]);
+          return np.type + ' diff ' + diff.join(' ').slice(0, 300);
+        }).join(' || ') });
+      }
+      g.input.fire = false;
+      const st = (a) => { const s = a.slice().sort((x, y) => x - y); return { avg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3), p50: +s[a.length >> 1].toFixed(3), p95: +s[Math.floor(a.length * 0.95)].toFixed(3), max: +s[a.length - 1].toFixed(3) }; };
+      const info = g.pipeline.renderer.info;
+      return { prog0, spikes, update: st(up), render: st(rn), calls: info.render.calls, tris: info.render.triangles, programs: info.programs.length, geometries: info.memory.geometries, textures: info.memory.textures, enemies: g.enemies.alive, level: g.pipeline.levelInfo.name };
+    });
+    console.log(JSON.stringify(r, null, 1));
+  },
+
+  // three fingers at once: stick (move) + right-side look + fire button (dragged to look too)
+  async multitouch({ page, shot, state, adv, fdown, fmove, fup, tap, center }) {
+    await adv(100);
+    await tap('#btnPlay');
+    await adv(200);
+    await page.evaluate(() => { window.__game.waves.timer = 999; });
+    let s0 = await state();
+    const fire = await center('#tFire');
+    await fdown(1, 140, 300);            // stick
+    await fmove(1, 190, 260);            // forward-right
+    await fdown(2, 520, 160);            // look finger
+    await fdown(3, fire.x, fire.y);      // fire
+    for (let i = 1; i <= 12; i++) {
+      await fmove(2, 520 + i * 5, 160 + i * 1);   // look right/down
+      await fmove(3, fire.x - i * 2, fire.y);     // fire finger drags left (look left a little)
+      await adv(50);
+    }
+    let s = await state();
+    await shot('mt-three-fingers');
+    console.log('during: speed', s.player.speed, 'yaw', s0.player.yaw, '->', s.player.yaw, 'pitch', s.player.pitch, 'shots', s.weapon.shots, 'mag', s.weapon.mag);
+    // lift the look finger only: fire + stick must keep working
+    await fup(2);
+    const shotsBefore = s.weapon.shots;
+    await adv(400);
+    s = await state();
+    console.log('after look lift: speed', s.player.speed, 'shots', shotsBefore, '->', s.weapon.shots);
+    // lift the stick: movement stops, fire continues
+    await fup(1);
+    await adv(400);
+    s = await state();
+    console.log('after stick lift: speed', s.player.speed, 'shots', s.weapon.shots);
+    await fup(3);
+    await adv(300);
+    const s2 = await state();
+    console.log('after fire lift: shots', s.weapon.shots, '->', s2.weapon.shots, '(should stop; reload may run)', 'reloading', s2.weapon.reloading);
+    // a tap on the right side must not fire
+    await tap('#c', 60).catch(() => {});
   },
 
   // viewmodel framing check for all three weapons (+ scoped sniper)

@@ -146,6 +146,8 @@ const flashMat = new THREE.ShaderMaterial({
       float v = core * 1.6 + star;
       vec3 col = mix(vec3(1.0, 0.45, 0.12), vec3(1.0, 0.92, 0.7), core);
       gl_FragColor = vec4(col * v * 3.0, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
     }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
 });

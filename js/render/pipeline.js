@@ -180,6 +180,17 @@ export class Pipeline {
 
   get levelInfo() { return LEVELS[this.level]; }
 
+  // Pre-compile every visible material for the render target actually used at
+  // this level (offscreen HDR target => linear output, no tone mapping), so the
+  // first explosion / muzzle flash never stalls on a shader compile.
+  compile(scene, camera) {
+    const r = this.renderer;
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(LEVELS[this.level].post ? this.rtScene : null);
+    r.compile(scene, camera);
+    r.setRenderTarget(prev);
+  }
+
   setSize(w, h) {
     this.width = w; this.height = h;
     const L = LEVELS[Math.max(0, this.level)];

@@ -493,6 +493,8 @@ export function buildArena(T) {
         float h = pow(vUv.y, 1.8);
         float nearFade = smoothstep(0.8, 5.0, -vView.z);
         gl_FragColor = vec4(vColor * edge * h * nearFade * uStrength, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
@@ -580,6 +582,8 @@ function makeSky() {
         col += vec3(0.9, 0.95, 1.0) * star * (0.6 + 0.8 * hash(cell + 3.1));
         col = mix(col, uHorizon * 0.55, smoothstep(0.0, -0.15, h));
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
     side: THREE.BackSide, depthWrite: false, fog: false,
   });

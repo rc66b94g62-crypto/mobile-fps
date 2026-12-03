@@ -85,20 +85,21 @@ export class Game {
   }
 
   _warmup() {
-    const r = this.pipeline.renderer;
     const mods = { hpMul: 1, accMul: 1, dmgMul: 1, reactMul: 1 };
     for (const t of ['scout', 'trooper', 'heavy']) this.enemies.spawn(t, 0, 0, mods);
     this.effects.explosion(0, -50, 0, 1);
     this.effects.casing(0, -50, 0, 0, 0, 0, 'ar');
     this.effects.debrisBurst(0, -50, 0, 0xffffff, 2);
     this.camera.position.set(0, 6, 14); this.camera.lookAt(0, 2, 0);
-    for (const m of this.weapons.models) m.root.visible = true;
-    r.compile(this.scene, this.camera);
-    r.compile(this.weapons.vmScene, this.weapons.vmCamera);
+    for (const m of this.weapons.models) { m.root.visible = true; m.flash.visible = true; }
+    this.pipeline.compile(this.scene, this.camera);
+    this.pipeline.compile(this.weapons.vmScene, this.weapons.vmCamera);
     this.pipeline.render(this.scene, this.camera, this.weapons.vmScene, this.weapons.vmCamera, 0);
+    for (const m of this.weapons.models) m.flash.visible = false;
     this.weapons.equip(0, true);
     this.enemies.clear();
     this.effects.clear();
+    this._warmLevel = this.pipeline.level;
   }
 
   // ---------------------------------------------------------------- quality
@@ -117,11 +118,22 @@ export class Game {
   }
 
   setLevel(level) {
+    const prev = this.pipeline.level;
     this.pipeline.setLevel(level, this.scene);
     const L = this.pipeline.levelInfo;
     this.effects.setLights(L.post || level >= 1);
+    // additive light shafts read brighter without the HDR pass (encoded per-fragment)
+    this.arena.coneMat.uniforms.uStrength.value = L.post ? 0.55 : 0.3;
     for (const d of this.enemies.list) d.body.castShadow = L.shadows;
     this.resize();
+    if (prev >= 0 && prev !== level && this.camera) {
+      // compile the new variants now (one hitch at the switch instead of several later)
+      const hidden = [];
+      for (const d of this.enemies.list) if (!d.group.visible) { d.group.visible = true; hidden.push(d); }
+      this.pipeline.compile(this.scene, this.camera);
+      this.pipeline.compile(this.weapons.vmScene, this.weapons.vmCamera);
+      for (const d of hidden) d.group.visible = false;
+    }
   }
 
   _autoQuality(dt) {
@@ -132,7 +144,9 @@ export class Game {
     const fps = a.frames / a.acc;
     a.acc = 0; a.frames = 0;
     const lv = this.pipeline.level;
-    if (fps < 50 && lv > 0) {
+    // the lowest level (sub-native resolution) is only for really slow devices; a 30fps
+    // refresh cap (e.g. iOS Low Power Mode) should not push the image quality that far
+    if (fps < 50 && lv > (fps < 26 ? 0 : 1)) {
       a.slow++;
       if (a.slow >= (fps < 38 ? 1 : 2)) {
         a.slow = 0; a.good = 0;
